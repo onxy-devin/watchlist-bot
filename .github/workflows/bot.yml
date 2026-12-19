@@ -1,0 +1,47 @@
+name: Watchlist-Bot
+
+on:
+  schedule:
+    - cron: "*/20 * * * *"   # News pruefen, etwa alle 20 Minuten
+    - cron: "5 6 * * *"      # Morgen-Uebersicht, 07:05 Uhr deutsche Winterzeit (Sommer: 08:05)
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "news oder summary"
+        type: choice
+        options: [news, summary]
+        default: summary
+
+concurrency:
+  group: watchlist-bot
+  cancel-in-progress: false
+
+jobs:
+  bot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Gesehene Meldungen laden
+        uses: actions/cache/restore@v4
+        with:
+          path: state
+          key: state-${{ github.run_id }}
+          restore-keys: state-
+      - name: Bot ausfuehren
+        env:
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          MODE: ${{ github.event.schedule == '5 6 * * *' && 'summary' || inputs.mode || 'news' }}
+        run: python bot.py
+      - name: Gesehene Meldungen speichern
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: state
+          key: state-${{ github.run_id }}
